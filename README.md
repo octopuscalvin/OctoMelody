@@ -13,6 +13,8 @@
 - 📤 匯出：MIDI（單段／成首）、樂器版 WAV、原聲 WAV、ABC 樂譜、AI 創作簡報（複製去 ChatGPT／Claude 等）
 - 💾 全部備份／還原（.json）
 
+網址：https://octopuscalvin.github.io/OctoMelody/
+
 ## 本機測試
 ```
 python tools/serve.py
