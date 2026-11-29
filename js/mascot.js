@@ -1,35 +1,37 @@
 // 右下角浮動八爪魚（設計 A：泡泡糖說話框）
 // 做法同 OctoDTX 嘅 octo-mascot 一樣：浮下浮下、間中眨眼、每句講 5 秒收埋 2 秒，撳佢即刻講另一句。
-// 講嘢嗰陣耳筒會飄出音符。對白跟住而家喺邊一頁轉。
+// 講嘢嗰陣耳筒會飄出音符。
+// 對白放喺 murmur.txt（一行一句，[全部]／[首頁]／[歌曲]／[編輯] 分組），改完唔使改程式。
 
 const IMG_OPEN = 'img/octo_open.webp';
 const IMG_CLOSED = 'img/octo_closed.webp';
 const SHOW = 5000, REST = 2000;
 
-export const MASCOT_LINES = {
-  home: [
-    '諗到旋律？即刻撳紅色掣哼低佢！',
-    '用「啦啦啦」或者「嗒嗒嗒」哼，會準過閉口哼。',
-    '開節拍器揀震動，揸住部機錄，震動聲會細好多。',
-    '華爾茲？錄音前揀 3/4 拍就得。',
-    '間中「匯出全部備份」，換機都唔怕。',
-    '我戴住耳筒，你哼走音我都聽到㗎 🎧',
-  ],
-  song: [
-    '一首歌可以放幾段旋律，用 ▲▼ 排次序。',
-    '撳「AI 簡報」，貼去 ChatGPT 或者 Claude 幫你作埋成首歌。',
-    '成首歌可以一次過匯出 MIDI。',
-    '喺呢頁撳紅色掣，錄低嘅旋律會直接放入呢首歌。',
-  ],
-  clip: [
-    '音唔啱？揀咗粒音再撳 ▲▼ 推上推落。',
-    '第一小節空咗？撳「刪走開頭空白小節」就得。',
-    '開「疊原聲」，對住你把聲改最準。',
-    '開「循環」，可以重複聽同一段。',
-    '錄完記得匯出 MIDI，掉俾 AI 幫你作埋成首歌。',
-    '拍子揀錯咗？喺上面改 3/4 或者 4/4。',
-  ],
+const LINES_URL = 'murmur.txt';
+// 讀唔到 murmur.txt 時用（例如第一次開就冇網）
+const FALLBACK = {
+  all: ['作曲第一步：哼低佢。第二步：千祈唔好聽返自己把聲。', '走音唔係錯，係「微分音實驗」。', '休止符係全世界最易唱嘅音符。'],
+  home: ['諗到旋律？即刻撳紅色掣哼低佢！'],
+  song: ['撳「AI 簡報」，貼去 ChatGPT 或者 Claude 幫你作埋成首歌。'],
+  clip: ['音唔啱？揀咗粒音再撳 ▲▼ 推上推落。'],
 };
+const SECTION = { '全部': 'all', 'all': 'all', '首頁': 'home', 'home': 'home', '歌曲': 'song', 'song': 'song', '編輯': 'clip', 'clip': 'clip' };
+
+// murmur.txt → { all: [...], home: [...], song: [...], clip: [...] }
+export function parseMurmur(text) {
+  const out = { all: [], home: [], song: [], clip: [] };
+  let cur = 'all';
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const m = line.match(/^\[(.+)\]$/);
+    if (m) { cur = SECTION[m[1].trim().toLowerCase()] || SECTION[m[1].trim()] || 'all'; continue; }
+    out[cur].push(line);
+  }
+  return out;
+}
+
+let book = FALLBACK, page = 'home';
 
 const CSS = `
 #octo{position:fixed;right:max(8px,var(--safe-r,0px));bottom:calc(104px + var(--safe-b,0px));left:8px;height:110px;z-index:40;pointer-events:none}
@@ -61,7 +63,8 @@ const CSS = `
 @media (prefers-reduced-motion:reduce){#octo .body{animation:none}#octo.talk .notes span{animation:none}}
 @media (max-width:600px){#octo{height:80px}#octo .body{width:86px;height:80px}#octo .say{right:92px;bottom:30px;max-width:calc(100% - 96px)}#octo .notes{bottom:66px;width:74px}}`;
 
-let box, txt, lines = MASCOT_LINES.home, last = -1, timer = 0, typing = 0;
+let box, txt, lines = [], last = -1, timer = 0, typing = 0;
+const refreshPool = () => { lines = [...(book[page] || []), ...(book.all || [])]; if (!lines.length) lines = FALLBACK.all; last = -1; };
 
 function pick() {
   let i = Math.floor(Math.random() * lines.length);
@@ -82,18 +85,18 @@ export function say(text) {
 }
 
 // 轉頁時換對白；clip 頁冇錄音掣，八爪魚可以擺低啲
-export function setMascotPage(page) {
+export function setMascotPage(name) {
   if (!box) return;
-  const next = MASCOT_LINES[page] || MASCOT_LINES.home;
+  page = name === 'clip' || name === 'song' ? name : 'home';
   box.classList.toggle('low', page === 'clip');
-  if (next !== lines) { lines = next; last = -1; }
+  refreshPool();
 }
 
 export function initMascot() {
   if (box) return;
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   box = document.createElement('div'); box.id = 'octo';
-  box.innerHTML = '<div class="say" aria-live="polite"><span class="hd">♪ OCTO 話你知</span><span class="txt"></span></div>' +
+  box.innerHTML = '<div class="say" aria-live="polite"><span class="hd">♪ OCTO murmur</span><span class="txt"></span></div>' +
     '<div class="notes" aria-hidden="true"><span>♪</span><span>♫</span><span>♪</span></div>' +
     `<button class="body" type="button" aria-label="八爪魚：撳一下講另一句"><img class="wide" alt="" src="${IMG_OPEN}"><img class="shut" alt="" src="${IMG_CLOSED}"></button>`;
   document.body.appendChild(box);
@@ -105,5 +108,10 @@ export function initMascot() {
     if (Math.random() < 0.25) setTimeout(() => { box.classList.add('blink'); setTimeout(() => box.classList.remove('blink'), 120); }, 280);
     setTimeout(blink, 2200 + Math.random() * 4000);
   };
+  refreshPool();
+  fetch(LINES_URL, { cache: 'no-cache' }).then(r => (r.ok ? r.text() : '')).then(t => {
+    const b = parseMurmur(t || '');
+    if (b.all.length + b.home.length + b.song.length + b.clip.length) { book = b; refreshPool(); }
+  }).catch(() => {});
   setTimeout(say, 1500); setTimeout(blink, 2500);
 }

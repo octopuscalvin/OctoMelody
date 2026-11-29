@@ -45,5 +45,6 @@ node tests/metronome.test.mjs  # 節拍聲／震動漏入咪，略過後轉譜�
 | `js/synth.js` | 合成樂器、播放器、WAV |
 | `js/export.js` | MIDI、ABC、AI 簡報、備份 |
 | `js/db.js` | IndexedDB |
-| `js/mascot.js` | 右下角浮動八爪魚同說話框（對白喺 `MASCOT_LINES`） |
+| `js/mascot.js` | 右下角浮動八爪魚同說話框 |
+| `murmur.txt` | 八爪魚對白：一行一句，用 [全部]／[首頁]／[歌曲]／[編輯] 分組，改完 push 就生效 |
 | `js/pwa.js` | 安裝 App 掣／橫額、service worker、新版提示 |
