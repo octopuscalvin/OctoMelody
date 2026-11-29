@@ -1,9 +1,8 @@
-// 五線譜 SVG 渲染（單旋律、4/4 拍）
+// 五線譜 SVG 渲染（單旋律、4/4 或 3/4 拍）
 import { keyFifths } from './pitch.js';
 
 const GAP = 10;               // 線距
 const HALF = GAP / 2;
-const STEPS_PER_BAR = 16;
 const VALUES = [16, 12, 8, 6, 4, 3, 2, 1];
 const SHARP_ORDER = [3, 0, 4, 1, 5, 2, 6];   // F C G D A E B
 const FLAT_ORDER = [6, 2, 5, 1, 4, 0, 3];    // B E A D G C F
@@ -27,20 +26,23 @@ export function keyAccMap(fifths) {
   return m;
 }
 
-function decompose(pos, dur) {
+// pos 係小節入面嘅位置；barSteps 16 = 4/4，12 = 3/4
+function decompose(pos, dur, barSteps = 16) {
   const out = [];
+  const ok8 = p => (barSteps === 12 ? p % 4 === 0 : p % 8 === 0);   // 3/4 二分音符可以喺第 1 或第 2 拍開始
   while (dur > 0) {
     let lim = dur;
     const inBeat = pos % 4;
     if (inBeat !== 0) lim = Math.min(dur, 4 - inBeat);
-    const v = VALUES.find(x => x <= lim && !(x === 12 && pos % 16 !== 0) && !(x === 8 && pos % 8 !== 0) && !(x === 6 && pos % 4 !== 0));
+    const v = VALUES.find(x => x <= lim && !(x === 16 && pos !== 0) && !(x === 12 && pos !== 0) && !(x === 8 && !ok8(pos)) && !(x === 6 && pos % 4 !== 0));
     out.push(v); pos += v; dur -= v;
   }
   return out;
 }
 
 // 將音符拆成每小節嘅事件（音符/休止符，含連音線）
-export function buildMeasures(notes) {
+export function buildMeasures(notes, beats = 4) {
+  const STEPS_PER_BAR = beats * 4;
   const sorted = [...notes].sort((a, b) => a.start - b.start);
   const end = Math.max(STEPS_PER_BAR, ...sorted.map(n => n.start + n.dur));
   const nBars = Math.ceil(end / STEPS_PER_BAR);
@@ -52,7 +54,7 @@ export function buildMeasures(notes) {
       const bar = Math.floor(s / STEPS_PER_BAR);
       const inBar = s - bar * STEPS_PER_BAR;
       const take = Math.min(d, STEPS_PER_BAR - inBar);
-      const pieces = decompose(inBar, take);
+      const pieces = decompose(inBar, take, STEPS_PER_BAR);
       let p = inBar;
       for (const v of pieces) {
         bars[bar].push({ pos: p, dur: v, note, tieStart: false, cont: !first });
@@ -94,7 +96,8 @@ export function renderStaff(notes, key, opts = {}) {
   const middleDia = bottomDia + 4;
   const ksShift = clef === 'treble' ? 0 : -14;
   const kAcc = keyAccMap(fifths);
-  const bars = buildMeasures(notes);
+  const beats = opts.beats === 3 ? 3 : 4;
+  const bars = buildMeasures(notes, beats);
 
   // ----- 排版：每行放幾多小節 -----
   const ksW = Math.abs(fifths) * 9;
@@ -141,7 +144,7 @@ export function renderStaff(notes, key, opts = {}) {
     }
     x = 34 + ksW + 4;
     if (li === 0) {
-      g += `<text class="ts" x="${x}" y="${top + 2 * GAP - 1}">4</text><text class="ts" x="${x}" y="${top + 4 * GAP - 1}">4</text>`;
+      g += `<text class="ts" x="${x}" y="${top + 2 * GAP - 1}">${beats}</text><text class="ts" x="${x}" y="${top + 4 * GAP - 1}">4</text>`;
       x += 22;
     }
     x = hw;

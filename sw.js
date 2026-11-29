@@ -1,5 +1,5 @@
 // 網絡優先，斷網時用快取（同其他 Octo project 一樣做法）
-const CACHE_NAME = 'octomelody-v3';
+const CACHE_NAME = 'octomelody-v4';
 const CORE = [
   './', './index.html', './manifest.json', './css/app.css',
   './js/app.js', './js/db.js', './js/pitch.js', './js/recorder.js', './js/recorder-worklet.js',

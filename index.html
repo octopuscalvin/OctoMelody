@@ -34,7 +34,7 @@
   <div class="overlay" id="recOverlay" hidden>
     <div class="rec-panel">
       <div class="rec-target" id="recTarget"></div>
-      <div class="rec-beats" id="recBeats" hidden><i></i><i></i><i></i><i></i></div>
+      <div class="rec-beats" id="recBeats" hidden></div>
       <div class="rec-note" id="recNote">—</div>
       <canvas class="rec-trace" id="recTrace"></canvas>
       <div class="rec-level"><div id="recLevel"></div></div>
@@ -50,7 +50,15 @@
           </select>
         </label>
         <div class="metro-tip" id="metroTip"></div>
-        <label class="bpm">速度 <input type="number" id="optBpm" min="40" max="220" step="1"> BPM</label>
+        <div class="rec-row">
+          <label class="bpm">速度 <input type="number" id="optBpm" min="40" max="220" step="1"> BPM</label>
+          <label class="bpm">拍子
+            <select id="optBeats">
+              <option value="4">4/4</option>
+              <option value="3">3/4</option>
+            </select>
+          </label>
+        </div>
       </div>
       <div class="rec-actions">
         <button class="btn ghost" id="recCancel">取消</button>

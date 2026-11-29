@@ -17,9 +17,10 @@ export function buildMidi(sections, title = 'OctoMelody') {
   const ev = []; // {tick, data[], order}
   const meta = (tick, type, data, order = 0) => ev.push({ tick, data: [0xff, type, ...vlq(data.length), ...data], order });
   meta(0, 0x03, str(title));
-  meta(0, 0x58, [4, 2, 24, 8]);
   let base = 0;
   sections.forEach((sec, si) => {
+    const beats = sec.beats === 3 ? 3 : 4, barSteps = beats * 4;
+    if (si === 0 || beats !== (sections[si - 1].beats === 3 ? 3 : 4)) meta(base, 0x58, [beats, 2, 24, 8]);
     const mpq = Math.round(60000000 / sec.bpm);
     meta(base, 0x51, [(mpq >> 16) & 255, (mpq >> 8) & 255, mpq & 255]);
     const sf = keyFifths(sec.key);
@@ -33,8 +34,8 @@ export function buildMidi(sections, title = 'OctoMelody') {
       ev.push({ tick: off, data: [0x80, n.midi, 0], order: 2 });
       end = Math.max(end, n.start + n.dur);
     }
-    const bars = Math.max(1, Math.ceil(end / 16));
-    base += (bars + (si < sections.length - 1 ? 1 : 0)) * 16 * T16;
+    const bars = Math.max(1, Math.ceil(end / barSteps));
+    base += (bars + (si < sections.length - 1 ? 1 : 0)) * barSteps * T16;
   });
   ev.sort((a, b) => a.tick - b.tick || a.order - b.order);
   const trk = [];
@@ -60,10 +61,11 @@ function abcPitch(sp, accTxt) {
   return s;
 }
 
-export function toABC(notes, { title = 'Melody', bpm = 100, key = { tonic: 0, mode: 'major' } } = {}) {
+export function toABC(notes, { title = 'Melody', bpm = 100, key = { tonic: 0, mode: 'major' }, beats = 4 } = {}) {
+  beats = beats === 3 ? 3 : 4;
   const fifths = keyFifths(key);
   const kAcc = keyAccMap(fifths);
-  const bars = buildMeasures(notes);
+  const bars = buildMeasures(notes, beats);
   const K = (key.mode === 'minor' ? ABC_KEYS_MIN : ABC_KEYS_MAJ)[fifths];
   let body = '';
   bars.forEach((bar, bi) => {
@@ -80,7 +82,7 @@ export function toABC(notes, { title = 'Melody', bpm = 100, key = { tonic: 0, mo
     body += bi === bars.length - 1 ? '|]' : '| ';
     if (bi % 4 === 3 && bi !== bars.length - 1) body += '\n';
   });
-  return `X:1\nT:${title}\nM:4/4\nL:1/16\nQ:1/4=${bpm}\nK:${K}\n${body}\n`;
+  return `X:1\nT:${title}\nM:${beats}/4\nL:1/16\nQ:1/4=${bpm}\nK:${K}\n${body}\n`;
 }
 
 // 俾 AI 作曲工具 / 聊天 AI 用嘅文字簡報
@@ -91,11 +93,11 @@ export function aiBrief(song, sections) {
   s += `\n以下係我哼出嚟嘅旋律（已轉成音符），請保留旋律主線，幫我發展成完整嘅歌曲（前奏、主歌、副歌、和弦、編曲）。\n`;
   sections.forEach((sec, i) => {
     s += `\n## 片段 ${i + 1}：${sec.name}\n`;
-    s += `調性：${keyName(sec.key)}｜速度：${sec.bpm} BPM｜拍號：4/4\n`;
+    s += `調性：${keyName(sec.key)}｜速度：${sec.bpm} BPM｜拍號：${sec.beats === 3 ? 3 : 4}/4\n`;
     if (sec.memo) s += `備註：${sec.memo}\n`;
     const fl = keyFifths(sec.key) < 0;
     s += '音符（音名八度:長度）：' + sec.notes.map(n => `${noteName(n.midi, fl).replace('♯', '#').replace('♭', 'b')}:${durName(n.dur)}`).join(' ') + '\n';
-    s += 'ABC 記譜：\n```\n' + toABC(sec.notes, { title: sec.name, bpm: sec.bpm, key: sec.key }) + '```\n';
+    s += 'ABC 記譜：\n```\n' + toABC(sec.notes, { title: sec.name, bpm: sec.bpm, key: sec.key, beats: sec.beats }) + '```\n';
   });
   return s;
 }

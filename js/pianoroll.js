@@ -13,6 +13,7 @@ export class PianoRoll {
     this.selectedId = null;
     this.playStep = -1;
     this.stepW = 16; this.rowH = 16;
+    this.barSteps = 16;   // 4/4 = 16，3/4 = 12
     this.grid = 2;
     this.addMode = false;
     host.innerHTML = '<div class="pr-wrap"><div class="pr-keys-host"><canvas class="pr-keys"></canvas></div><div class="pr-scroll"><canvas class="pr-grid"></canvas></div></div>';
@@ -49,7 +50,7 @@ export class PianoRoll {
 
   totalSteps() {
     const end = Math.max(0, ...this.notes.map(n => n.start + n.dur), ...this.contour.map(p => p[0]));
-    return (Math.ceil(end / 16) + 1) * 16;
+    return (Math.ceil(end / this.barSteps) + 1) * this.barSteps;
   }
 
   layout() {
@@ -108,9 +109,10 @@ export class PianoRoll {
     const steps = Math.ceil(W / stepW);
     for (let s = 0; s <= steps; s++) {
       if (s % this.grid !== 0 && s % 4 !== 0) continue;
-      c.fillStyle = s % 16 === 0 ? this.css('--pr-bar') : s % 4 === 0 ? this.css('--pr-beat') : this.css('--pr-sub');
-      c.fillRect(s * stepW, 0, s % 16 === 0 ? 1.5 : 1, H);
-      if (s % 16 === 0) { c.fillStyle = this.css('--muted'); c.font = '9px system-ui'; c.fillText(String(s / 16 + 1), s * stepW + 3, 10); }
+      const bs = this.barSteps;
+      c.fillStyle = s % bs === 0 ? this.css('--pr-bar') : s % 4 === 0 ? this.css('--pr-beat') : this.css('--pr-sub');
+      c.fillRect(s * stepW, 0, s % bs === 0 ? 1.5 : 1, H);
+      if (s % bs === 0) { c.fillStyle = this.css('--muted'); c.font = '9px system-ui'; c.fillText(String(s / bs + 1), s * stepW + 3, 10); }
     }
     // 音符
     const flats = this.opts.getFlats && this.opts.getFlats();

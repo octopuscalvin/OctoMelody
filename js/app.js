@@ -13,7 +13,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const view = $('#view');
 const player = new Player();
-let settings = { bpm: 90, metroMode: 'off', inst: 'piano', grid: 2 };
+let settings = { bpm: 90, metroMode: 'off', beats: 4, inst: 'piano', grid: 2 };
 const CAN_VIBRATE = typeof navigator.vibrate === 'function';
 let route = { name: 'home' };
 let cleanup = null;
@@ -46,12 +46,14 @@ async function copyText(txt, okMsg) {
 }
 
 // 整段音符移前／移後若干小節；t0 一齊調，原聲同音高曲線先對得齊
+// 每小節幾多格（16 分音符）：4/4 = 16，3/4 = 12
+const barSteps = clip => (clip.beats === 3 ? 12 : 16);
 function shiftBars(clip, bars) {
-  const steps = bars * 16;
+  const steps = bars * barSteps(clip);
   clip.notes.forEach(n => (n.start += steps));
   clip.t0 -= steps * 60 / clip.recBpm / 4;
 }
-const leadingEmptyBars = notes => (notes.length ? Math.floor(Math.min(...notes.map(n => n.start)) / 16) : 0);
+const leadingEmptyBars = (notes, bs = 16) => (notes.length ? Math.floor(Math.min(...notes.map(n => n.start)) / bs) : 0);
 
 // ---------- 路由 ----------
 function go(hash) { location.hash = hash; }
@@ -161,7 +163,7 @@ async function renderSong(songId) {
   };
   view.querySelectorAll('[data-up]').forEach(b => (b.onclick = () => reorder(+b.dataset.up, +b.dataset.up - 1)));
   view.querySelectorAll('[data-down]').forEach(b => (b.onclick = () => reorder(+b.dataset.down, +b.dataset.down + 1)));
-  const sections = () => clips.map(c => ({ name: c.name, notes: c.notes, bpm: c.bpm, key: c.key, inst: c.inst, memo: c.memo }));
+  const sections = () => clips.map(c => ({ name: c.name, notes: c.notes, bpm: c.bpm, beats: c.beats, key: c.key, inst: c.inst, memo: c.memo }));
   if ($('#songMidi')) $('#songMidi').onclick = () => shareOrDownload(buildMidi(sections(), song ? song.name : 'Ideas'), safeName(song ? song.name : 'ideas') + '.mid');
   if ($('#songBrief')) $('#songBrief').onclick = () => copyText(aiBrief(song, sections()), '已複製 AI 簡報，可以貼去 ChatGPT／Claude／其他 AI');
 }
@@ -175,6 +177,7 @@ async function openRecorder() {
   $('#recTarget').textContent = '儲存到：' + (song ? '🎼 ' + song.name : '📥 未分類旋律');
   $('#optMetro').value = settings.metroMode;
   $('#optBpm').value = settings.bpm;
+  $('#optBeats').value = String(settings.beats);
   updateMetroTip();
   $('#recBeats').hidden = true;
   $('#recOverlay').classList.remove('beat-flash', 'down');
@@ -209,6 +212,7 @@ $('#recBtn').onclick = () => (recUI.recording ? finishRecording() : startRecordi
 
 async function startRecording() {
   settings.metroMode = $('#optMetro').value;
+  settings.beats = +$('#optBeats').value === 3 ? 3 : 4;
   settings.bpm = Math.max(40, Math.min(220, +$('#optBpm').value || 90));
   db.setSetting('prefs', settings);
   const rec = new Recorder();
@@ -227,12 +231,14 @@ async function startRecording() {
   const ac = audioCtx();
   recUI.countInEnd = null;
   recUI.mode = settings.metroMode;
+  recUI.beats = settings.beats;
+  $('#recBeats').innerHTML = '<i></i>'.repeat(recUI.beats);
   recUI.pulses = [];
   recUI.lastVib = -1;
   if (recUI.mode !== 'off') {
     const beat = 60 / settings.bpm;
     const t0 = ac.currentTime + 0.15;
-    recUI.countInEnd = t0 + 4 * beat;
+    recUI.countInEnd = t0 + recUI.beats * beat;   // 預備一小節
     recUI.metroBus = ac.createGain(); recUI.metroBus.gain.value = 0.6; recUI.metroBus.connect(ac.destination);
     recUI.metroT0 = t0;
     recUI.metroNext = 0;
@@ -249,7 +255,7 @@ function loopRec() {
   // 節拍器：動態排程（向前 0.3 秒）
   if (recUI.metroBus) {
     while (recUI.metroT0 + recUI.metroNext * recUI.metroBeat < ac.currentTime + 0.3) {
-      const when = recUI.metroT0 + recUI.metroNext * recUI.metroBeat, down = recUI.metroNext % 4 === 0;
+      const when = recUI.metroT0 + recUI.metroNext * recUI.metroBeat, down = recUI.metroNext % recUI.beats === 0;
       if (recUI.mode === 'sound') scheduleClick(ac, recUI.metroBus, when, down);
       recUI.pulses.push(when);
       recUI.metroNext++;
@@ -260,13 +266,13 @@ function loopRec() {
     // 震動：跟音訊時鐘，到拍就震（第一拍長少少，其餘好短，減少錄到嘅震動聲）
     if (recUI.mode === 'vibrate' && CAN_VIBRATE && pos >= 0 && idx > recUI.lastVib) {
       recUI.lastVib = idx;
-      if (frac < 0.25) try { navigator.vibrate(idx % 4 === 0 ? 45 : 25); } catch (e) {}
+      if (frac < 0.25) try { navigator.vibrate(idx % recUI.beats === 0 ? 45 : 25); } catch (e) {}
     }
     const lit = pos >= 0 && frac < 0.25;
-    $('#recBeats').querySelectorAll('i').forEach((d, k) => d.classList.toggle('on', lit && ((idx % 4) + 4) % 4 === k));
+    $('#recBeats').querySelectorAll('i').forEach((d, k) => d.classList.toggle('on', lit && ((idx % recUI.beats) + recUI.beats) % recUI.beats === k));
     const flash = recUI.mode !== 'sound' && pos >= 0 && frac < 0.18;
     $('#recOverlay').classList.toggle('beat-flash', flash);
-    $('#recOverlay').classList.toggle('down', flash && idx % 4 === 0);
+    $('#recOverlay').classList.toggle('down', flash && idx % recUI.beats === 0);
     const left = recUI.countInEnd - ac.currentTime;
     $('#recStatus').textContent = left > 0 ? `預備… ${Math.ceil(left / recUI.metroBeat)}` : '🎵 跟住拍子哼';
   } else $('#recStatus').textContent = '🎵 錄緊音… 哼完撳停止';
@@ -316,7 +322,7 @@ async function finishRecording() {
   if (pcm.length < sampleRate * 0.5) { toast('錄音太短'); $('#recOverlay').hidden = true; return; }
   const pcm22 = normalize(resample(pcm, sampleRate, STORE_SR));
   const t0 = recUI.countInEnd != null ? Math.max(0, recUI.countInEnd - startTime) : null;
-  const clip = await buildClip(pcm22, STORE_SR, { t0, metronome: recUI.mode !== 'off', bpm: settings.bpm, songId: recUI.songId, mask: pulseMask(startTime) });
+  const clip = await buildClip(pcm22, STORE_SR, { t0, metronome: recUI.mode !== 'off', bpm: settings.bpm, beats: recUI.beats, songId: recUI.songId, mask: pulseMask(startTime) });
   $('#recOverlay').hidden = true;
   if (!clip.notes.length) toast('聽唔到清楚嘅音高，可以試吓大聲啲或者用「啦啦啦」哼', 3500);
   go('#/clip/' + clip.id);
@@ -334,7 +340,7 @@ function pulseMask(startTime) {
   return null;
 }
 
-async function buildClip(pcm, sr, { t0, metronome, bpm, songId, name, mask }) {
+async function buildClip(pcm, sr, { t0, metronome, bpm, beats = 4, songId, name, mask }) {
   const { notes: raw, offset, frames } = transcribe(pcm, sr, { mask });
   const origin = t0 != null ? t0 : raw.length ? raw[0].t : 0;
   const notes = quantize(raw, bpm, { grid: settings.grid, t0: origin });
@@ -344,11 +350,11 @@ async function buildClip(pcm, sr, { t0, metronome, bpm, songId, name, mask }) {
     id: uid(), songId: songId || null, name: name || `旋律 ${fmtDate(Date.now())}`,
     createdAt: Date.now(), order: siblings.length ? Math.max(...siblings.map(c => c.order ?? 0)) + 1 : 0,
     audio: encodeWav(pcm, sr), sr, duration: pcm.length / sr,
-    bpm, recBpm: bpm, grid: settings.grid, t0: origin, metronome, raw, offset, contour, notes,
+    bpm, recBpm: bpm, beats: beats === 3 ? 3 : 4, grid: settings.grid, t0: origin, metronome, raw, offset, contour, notes,
     key: detectKey(notes), inst: settings.inst, memo: '', edited: false,
   };
   // 開頭有成個空白小節（例如節拍器預備後遲咗開聲）就自動刪走
-  const lead = leadingEmptyBars(notes);
+  const lead = leadingEmptyBars(notes, barSteps(clip));
   if (lead) shiftBars(clip, -lead);
   await db.putClip(clip);
   return clip;
@@ -384,6 +390,7 @@ async function renderClip(id) {
         <option value="__new">＋ 新歌曲…</option>
       </select></label>
       <label class="field">調 <select id="keySel">${keyOptions()}</select></label>
+      <label class="field">拍子 <select id="beatsSel"><option value="4" ${clip.beats !== 3 ? 'selected' : ''}>4/4</option><option value="3" ${clip.beats === 3 ? 'selected' : ''}>3/4</option></select></label>
       <label class="field">速度 <input type="number" id="bpmIn" min="40" max="220" value="${clip.bpm}"></label>
     </div>
 
@@ -475,6 +482,7 @@ async function renderClip(id) {
     onChange: commit => { if (commit) changed(); else drawStaff(); },
   });
   pr.grid = clip.grid;
+  pr.barSteps = barSteps(clip);
   pr.setData(clip.notes, contourSteps());
   requestAnimationFrame(() => pr.centerOnNotes());
 
@@ -489,9 +497,9 @@ async function renderClip(id) {
 
   function drawStaff() {
     const w = Math.min(staffEl.clientWidth || view.clientWidth - 12, 900);
-    const r = renderStaff(clip.notes, clip.key, { width: w, selectedId: selected && selected.id });
+    const r = renderStaff(clip.notes, clip.key, { width: w, selectedId: selected && selected.id, beats: clip.beats });
     staffEl.innerHTML = r.svg;
-    $('#keyInfo').textContent = `${keyName(clip.key)} · 4/4 · ♩=${clip.bpm}${r.clef === 'bass' ? ' · 低音譜號' : ''}`;
+    $('#keyInfo').textContent = `${keyName(clip.key)} · ${clip.beats === 3 ? 3 : 4}/4 · ♩=${clip.bpm}${r.clef === 'bass' ? ' · 低音譜號' : ''}`;
     $('#noteCount').textContent = `${clip.notes.length} 粒音`;
   }
   staffEl.addEventListener('click', e => {
@@ -504,7 +512,7 @@ async function renderClip(id) {
   function showSel() {
     const n = selected && clip.notes.find(x => x.id === selected.id);
     $('#selInfo').textContent = n
-      ? `已揀：${noteName(n.midi, flats())} · 第 ${Math.floor(n.start / 16) + 1} 小節第 ${(n.start % 16) / 4 + 1} 拍 · 長 ${n.dur / 4} 拍`
+      ? `已揀：${noteName(n.midi, flats())} · 第 ${Math.floor(n.start / barSteps(clip)) + 1} 小節第 ${(n.start % barSteps(clip)) / 4 + 1} 拍 · 長 ${n.dur / 4} 拍`
       : (pr.addMode ? '加音模式：撳格仔空位加一粒音' : '揀一粒音嚟編輯（撳五線譜或者下面嘅格仔）');
   }
 
@@ -532,7 +540,7 @@ async function renderClip(id) {
       changed(); toast(`全部${d > 0 ? '升' : '降'}咗半音`); return;
     }
     if (op === 'barL' || op === 'barR' || op === 'trim') {
-      const lead = leadingEmptyBars(clip.notes);
+      const lead = leadingEmptyBars(clip.notes, barSteps(clip));
       const bars = op === 'barR' ? 1 : op === 'barL' ? -1 : -lead;
       if (bars < 0 && lead < -bars) { toast(op === 'trim' ? '開頭冇空白小節' : '第一小節已經有音，移唔到前'); return; }
       if (!clip.notes.length) return;
@@ -589,7 +597,7 @@ async function renderClip(id) {
       original = { buffer: await getOrig(), t0: clip.t0, gain: 0.8 };
     }
     player.play(clip.notes, clip.bpm, clip.inst, {
-      fromStep: from, loop, click: withClick, original,
+      fromStep: from, loop, click: withClick, barSteps: barSteps(clip), original,
       onStep: highlight, onEnd: () => { setPlayUI(false); highlight(-1); },
     });
     setPlayUI(true);
@@ -624,6 +632,11 @@ async function renderClip(id) {
   };
   $('#keySel').onchange = e => { const [t, m] = e.target.value.split('_'); clip.key = { tonic: +t, mode: m }; drawStaff(); pr.draw(); save(); };
   $('#bpmIn').onchange = e => { clip.bpm = Math.max(40, Math.min(220, +e.target.value || clip.bpm)); e.target.value = clip.bpm; drawStaff(); save(); };
+  $('#beatsSel').onchange = e => {
+    clip.beats = +e.target.value === 3 ? 3 : 4;
+    pr.barSteps = barSteps(clip); pr.draw(); drawStaff(); save();
+    toast(`改咗做 ${clip.beats}/4 拍`);
+  };
   $('#gridSel').onchange = e => { clip.grid = +e.target.value; pr.grid = clip.grid; pr.draw(); save(); };
   $('#reanalyze').onclick = () => {
     if (clip.edited && !confirm('重新分析會覆蓋你手動改過嘅音符，繼續？')) return;
@@ -631,7 +644,7 @@ async function renderClip(id) {
     // 用新速度重新解讀節奏（原聲時間不變）
     clip.recBpm = clip.bpm;
     clip.notes = quantize(clip.raw, clip.bpm, { grid: clip.grid, t0: clip.t0 });
-    const lead = leadingEmptyBars(clip.notes);
+    const lead = leadingEmptyBars(clip.notes, barSteps(clip));
     if (lead) shiftBars(clip, -lead);
     clip.key = detectKey(clip.notes); clip.edited = false;
     $('#keySel').innerHTML = keyOptions();
@@ -659,7 +672,7 @@ async function renderClip(id) {
 
   // 匯出
   const fname = () => safeName(clip.name);
-  const section = () => ({ name: clip.name, notes: clip.notes, bpm: clip.bpm, key: clip.key, inst: clip.inst, memo: clip.memo });
+  const section = () => ({ name: clip.name, notes: clip.notes, bpm: clip.bpm, beats: clip.beats, key: clip.key, inst: clip.inst, memo: clip.memo });
   $('#expMidi').onclick = () => shareOrDownload(buildMidi([section()], clip.name), fname() + '.mid');
   $('#expWav').onclick = async () => {
     const done = busy('合成緊…');
@@ -667,7 +680,7 @@ async function renderClip(id) {
     catch (e) { done(); toast('匯出失敗：' + e.message); }
   };
   $('#expOrig').onclick = () => shareOrDownload(clip.audio, fname() + '_原聲.wav');
-  $('#expAbc').onclick = () => copyText(toABC(clip.notes, { title: clip.name, bpm: clip.bpm, key: clip.key }), '已複製 ABC 樂譜');
+  $('#expAbc').onclick = () => copyText(toABC(clip.notes, { title: clip.name, bpm: clip.bpm, key: clip.key, beats: clip.beats }), '已複製 ABC 樂譜');
   $('#expBrief').onclick = async () => {
     const song = clip.songId ? await db.getSong(clip.songId) : null;
     copyText(aiBrief(song, [section()]), '已複製 AI 簡報');

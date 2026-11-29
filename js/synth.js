@@ -121,7 +121,7 @@ export class Player {
       }
     }
     if (opts.click) {
-      for (let s = Math.ceil(from / 4) * 4; s < endStep; s += 4) scheduleClick(ac, this.bus, t0 + (s - from) * s16, s % 16 === 0);
+      for (let s = Math.ceil(from / 4) * 4; s < endStep; s += 4) scheduleClick(ac, this.bus, t0 + (s - from) * s16, s % (opts.barSteps || 16) === 0);
     }
     // 原始錄音同步播放
     if (opts.original) {
