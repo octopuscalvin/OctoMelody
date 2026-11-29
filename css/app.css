@@ -110,6 +110,15 @@ h2.sec { font-size: 13px; color: var(--muted); font-weight: 600; letter-spacing:
 .rec-status { min-height: 24px; color: #ffd166; font-weight: 600; margin: 4px 0 10px; }
 .rec-opts { display: grid; gap: 8px; justify-items: center; margin-bottom: 14px; font-size: 14px; }
 .rec-opts input[type=number] { width: 70px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 8px; padding: 4px 6px; color: #fff; text-align: center; }
+.rec-opts select { background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 8px; padding: 4px 6px; color: #fff; font: inherit; }
+.rec-opts select option { background: #1e1b2e; color: #fff; }
+.metro-tip { font-size: 12px; opacity: 0.65; max-width: 330px; line-height: 1.45; min-height: 1em; }
+.rec-beats { display: flex; justify-content: center; gap: 14px; margin: 4px 0 2px; }
+.rec-beats i { width: 18px; height: 18px; border-radius: 50%; background: rgba(255, 255, 255, 0.15); transition: background 0.08s, transform 0.08s; }
+.rec-beats i.on { background: #ffd166; transform: scale(1.35); }
+.rec-beats i.on:first-child { background: var(--accent); }
+.overlay.beat-flash { background: rgba(70, 50, 120, 0.95); }
+.overlay.beat-flash.down { background: rgba(120, 40, 80, 0.95); }
 .chk { display: flex; gap: 8px; align-items: center; }
 .chk input { width: 18px; height: 18px; accent-color: var(--accent); }
 .rec-actions { display: flex; align-items: center; justify-content: space-between; }
@@ -182,3 +191,24 @@ textarea.memo { width: 100%; min-height: 70px; background: var(--surface); borde
 
 .toast { position: fixed; left: 50%; bottom: calc(110px + var(--safe-b)); transform: translateX(-50%); z-index: 80; background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-weight: 600; font-size: 14px; max-width: 90vw; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3); }
 .busy { position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, 0.55); display: grid; place-items: center; color: #fff; font-weight: 700; }
+
+/* 安裝 App */
+.icon-btn.install-btn { width: auto; padding: 0 12px; font-size: 13px; font-weight: 700; border-radius: 16px; background: var(--accent); color: #fff; white-space: nowrap; }
+.install-btn[hidden] { display: none; }
+.install-banner {
+  position: fixed; left: 50%; top: calc(64px + var(--safe-t)); transform: translate(-50%, -20px); z-index: 60;
+  display: flex; align-items: center; gap: 12px; width: min(520px, calc(100vw - 20px)); box-sizing: border-box;
+  padding: 12px 14px; background: var(--surface); color: var(--text); border: 1px solid var(--accent2); border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); opacity: 0; transition: opacity 0.25s, transform 0.25s;
+}
+.install-banner[hidden] { display: none; }
+.install-banner.show { opacity: 1; transform: translate(-50%, 0); }
+.ib-icon { width: 44px; height: 44px; border-radius: 10px; flex-shrink: 0; }
+#ibText { flex: 1; font-size: 14px; line-height: 1.4; }
+.ib-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.ib-actions .btn[hidden] { display: none; }
+@media (max-width: 460px) {
+  .install-banner { flex-wrap: wrap; }
+  #ibText { flex-basis: calc(100% - 60px); }
+  .ib-actions { width: 100%; justify-content: flex-end; }
+}

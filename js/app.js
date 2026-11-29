@@ -3,6 +3,7 @@ import { db, uid, requestPersist } from './db.js';
 import { Recorder, audioCtx, resample, normalize } from './recorder.js';
 import { transcribe, quantize, detectKey, keyName, keyFifths, noteName, estimateBpm } from './pitch.js';
 import { renderStaff } from './notation.js';
+import { initPWA, installApp, isStandalone } from './pwa.js';
 import { Player, INSTRUMENTS, scheduleClick, previewNote, renderNotes, encodeWav, decodeWav, pcmToBuffer } from './synth.js';
 import { PianoRoll } from './pianoroll.js';
 import { buildMidi, toABC, aiBrief, shareOrDownload, safeName, makeBackup, readBackup } from './export.js';
@@ -12,7 +13,8 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const view = $('#view');
 const player = new Player();
-let settings = { bpm: 90, metronome: false, inst: 'piano', grid: 2 };
+let settings = { bpm: 90, metroMode: 'off', inst: 'piano', grid: 2 };
+const CAN_VIBRATE = typeof navigator.vibrate === 'function';
 let route = { name: 'home' };
 let cleanup = null;
 
@@ -171,8 +173,11 @@ async function openRecorder() {
   recUI.songId = route.name === 'song' ? route.id : null;
   const song = recUI.songId ? await db.getSong(recUI.songId) : null;
   $('#recTarget').textContent = '儲存到：' + (song ? '🎼 ' + song.name : '📥 未分類旋律');
-  $('#optMetro').checked = settings.metronome;
+  $('#optMetro').value = settings.metroMode;
   $('#optBpm').value = settings.bpm;
+  updateMetroTip();
+  $('#recBeats').hidden = true;
+  $('#recOverlay').classList.remove('beat-flash', 'down');
   $('#recOpts').hidden = false;
   $('#recNote').textContent = '—';
   $('#recTime').textContent = '0:00';
@@ -183,6 +188,18 @@ async function openRecorder() {
   drawTrace();
 }
 $('#recFab').onclick = openRecorder;
+// iPhone 嘅瀏覽器唔俾網頁震機，呢個情況就只會閃燈
+if (!CAN_VIBRATE) $('#optMetro option[value=vibrate]').textContent = '📳 震動＋閃燈（呢部機只會閃燈）';
+function updateMetroTip() {
+  const tips = {
+    off: '',
+    vibrate: CAN_VIBRATE ? '每拍震一下，畫面同時閃。用手揸住電話，唔好放喺枱面，震動聲會細好多。' : 'iPhone 嘅瀏覽器唔俾網頁震機，所以只會閃燈。',
+    flash: '睇住畫面閃燈跟拍子，完全唔會有聲錄入去。',
+    sound: '冇戴耳機嘅話，喇叭嘅「嗒嗒」聲會錄埋入去，轉譜時會盡量略過。',
+  };
+  $('#metroTip').textContent = tips[$('#optMetro').value] || '';
+}
+$('#optMetro').onchange = updateMetroTip;
 $('#recCancel').onclick = () => {
   if (recUI.rec) recUI.rec.cancel();
   stopRecLoop(); recUI.rec = null; recUI.recording = false;
@@ -191,7 +208,7 @@ $('#recCancel').onclick = () => {
 $('#recBtn').onclick = () => (recUI.recording ? finishRecording() : startRecording());
 
 async function startRecording() {
-  settings.metronome = $('#optMetro').checked;
+  settings.metroMode = $('#optMetro').value;
   settings.bpm = Math.max(40, Math.min(220, +$('#optBpm').value || 90));
   db.setSetting('prefs', settings);
   const rec = new Recorder();
@@ -209,7 +226,10 @@ async function startRecording() {
   try { recUI.wake = await navigator.wakeLock?.request('screen'); } catch (e) {}
   const ac = audioCtx();
   recUI.countInEnd = null;
-  if (settings.metronome) {
+  recUI.mode = settings.metroMode;
+  recUI.pulses = [];
+  recUI.lastVib = -1;
+  if (recUI.mode !== 'off') {
     const beat = 60 / settings.bpm;
     const t0 = ac.currentTime + 0.15;
     recUI.countInEnd = t0 + 4 * beat;
@@ -217,6 +237,7 @@ async function startRecording() {
     recUI.metroT0 = t0;
     recUI.metroNext = 0;
     recUI.metroBeat = beat;
+    $('#recBeats').hidden = false;
   }
   recUI.trace = [];
   loopRec();
@@ -228,9 +249,24 @@ function loopRec() {
   // 節拍器：動態排程（向前 0.3 秒）
   if (recUI.metroBus) {
     while (recUI.metroT0 + recUI.metroNext * recUI.metroBeat < ac.currentTime + 0.3) {
-      scheduleClick(ac, recUI.metroBus, recUI.metroT0 + recUI.metroNext * recUI.metroBeat, recUI.metroNext % 4 === 0);
+      const when = recUI.metroT0 + recUI.metroNext * recUI.metroBeat, down = recUI.metroNext % 4 === 0;
+      if (recUI.mode === 'sound') scheduleClick(ac, recUI.metroBus, when, down);
+      recUI.pulses.push(when);
       recUI.metroNext++;
     }
+    // 畫面拍子：圓點同閃燈
+    const pos = (ac.currentTime - recUI.metroT0) / recUI.metroBeat;
+    const idx = Math.floor(pos), frac = pos - idx;
+    // 震動：跟音訊時鐘，到拍就震（第一拍長少少，其餘好短，減少錄到嘅震動聲）
+    if (recUI.mode === 'vibrate' && CAN_VIBRATE && pos >= 0 && idx > recUI.lastVib) {
+      recUI.lastVib = idx;
+      if (frac < 0.25) try { navigator.vibrate(idx % 4 === 0 ? 45 : 25); } catch (e) {}
+    }
+    const lit = pos >= 0 && frac < 0.25;
+    $('#recBeats').querySelectorAll('i').forEach((d, k) => d.classList.toggle('on', lit && ((idx % 4) + 4) % 4 === k));
+    const flash = recUI.mode !== 'sound' && pos >= 0 && frac < 0.18;
+    $('#recOverlay').classList.toggle('beat-flash', flash);
+    $('#recOverlay').classList.toggle('down', flash && idx % 4 === 0);
     const left = recUI.countInEnd - ac.currentTime;
     $('#recStatus').textContent = left > 0 ? `預備… ${Math.ceil(left / recUI.metroBeat)}` : '🎵 跟住拍子哼';
   } else $('#recStatus').textContent = '🎵 錄緊音… 哼完撳停止';
@@ -265,6 +301,8 @@ function drawTrace(now = 0) {
 function stopRecLoop() {
   cancelAnimationFrame(recUI.raf);
   if (recUI.metroBus) { try { recUI.metroBus.disconnect(); } catch (e) {} recUI.metroBus = null; }
+  if (CAN_VIBRATE) try { navigator.vibrate(0); } catch (e) {}
+  $('#recOverlay').classList.remove('beat-flash', 'down');
   try { recUI.wake?.release(); } catch (e) {}
 }
 
@@ -278,14 +316,26 @@ async function finishRecording() {
   if (pcm.length < sampleRate * 0.5) { toast('錄音太短'); $('#recOverlay').hidden = true; return; }
   const pcm22 = normalize(resample(pcm, sampleRate, STORE_SR));
   const t0 = recUI.countInEnd != null ? Math.max(0, recUI.countInEnd - startTime) : null;
-  const clip = await buildClip(pcm22, STORE_SR, { t0, metronome: settings.metronome, bpm: settings.bpm, songId: recUI.songId });
+  const clip = await buildClip(pcm22, STORE_SR, { t0, metronome: recUI.mode !== 'off', bpm: settings.bpm, songId: recUI.songId, mask: pulseMask(startTime) });
   $('#recOverlay').hidden = true;
   if (!clip.notes.length) toast('聽唔到清楚嘅音高，可以試吓大聲啲或者用「啦啦啦」哼', 3500);
   go('#/clip/' + clip.id);
 }
 
-async function buildClip(pcm, sr, { t0, metronome, bpm, songId, name }) {
-  const { notes: raw, offset, frames } = transcribe(pcm, sr);
+// 節拍聲／震動會漏入咪嘅時間段（錄音時間，秒）
+function pulseMask(startTime) {
+  const ac = audioCtx();
+  if (recUI.mode === 'sound') {
+    // 喇叭聲要經過輸出同收音延遲先到咪
+    const lat = (ac.outputLatency || 0) + (ac.baseLatency || 0);
+    return recUI.pulses.map(p => [p - startTime + lat - 0.02, p - startTime + lat + 0.13]);
+  }
+  if (recUI.mode === 'vibrate' && CAN_VIBRATE) return recUI.pulses.map(p => [p - startTime - 0.01, p - startTime + 0.12]);
+  return null;
+}
+
+async function buildClip(pcm, sr, { t0, metronome, bpm, songId, name, mask }) {
+  const { notes: raw, offset, frames } = transcribe(pcm, sr, { mask });
   const origin = t0 != null ? t0 : raw.length ? raw[0].t : 0;
   const notes = quantize(raw, bpm, { grid: settings.grid, t0: origin });
   const contour = frames.filter(f => !isNaN(f.midi)).map(f => [Math.round(f.t * 1000) / 1000, Math.round((f.midi - offset) * 100) / 100]);
@@ -638,6 +688,7 @@ $('#menuBtn').onclick = () => {
       { label: '✏️ 改歌名', action: renameSong },
       { label: '🗑 刪除呢首歌', danger: true, action: deleteSong },
     ] : []),
+    ...(isStandalone() ? [] : [{ label: '📲 安裝成 App', action: installApp }]),
     { label: 'ℹ️ 點樣裝落電話', action: () => alert('iPhone：用 Safari 開呢個網址 → 分享 → 「加入主畫面」。\nAndroid：用 Chrome 開 → 選單 → 「安裝應用程式」／「加到主畫面」。\n\n資料儲存喺部電話入面，記得間中「匯出全部備份」。') },
   ]);
 };
@@ -680,11 +731,11 @@ async function deleteSong() {
 // ---------- 啟動 ----------
 (async function init() {
   settings = { ...settings, ...(await db.getSetting('prefs', {})) };
+  // 舊版設定：metronome true/false → metroMode
+  if (typeof settings.metronome === 'boolean') { if (settings.metronome && settings.metroMode === 'off') settings.metroMode = CAN_VIBRATE ? 'vibrate' : 'flash'; delete settings.metronome; }
   requestPersist();
   await render();
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    navigator.serviceWorker.register('./sw.js').catch(e => console.warn('SW', e));
-  }
+  initPWA({ toast });
 })();
 
 // 方便測試：window.__octo

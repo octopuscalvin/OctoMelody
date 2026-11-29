@@ -5,7 +5,8 @@
 純 HTML/JS PWA，唔使 build，可以加到電話主畫面當 App 用，離線都用得。資料存喺部機（IndexedDB）。
 
 ## 功能（第 1 期）
-- 🎙 一撳即錄，即時顯示音名同音高曲線；可開節拍器（預備 4 拍，節奏會準好多）
+- 🎙 一撳即錄，即時顯示音名同音高曲線；節拍器（預備 4 拍）可以揀 📳 震動＋閃燈、💡 只閃燈或者 🔊 聲音，轉譜時會略過節拍聲／震動聲
+- 📲 頂欄「安裝」掣同提示橫額，一撳裝成 App（iPhone 會教你用「加入主畫面」）
 - 🎼 自動轉譜：YIN 音高偵測、自動修正走音偏差、分音符、量化、估調性、自動揀高／低音譜號
 - 🎹 回放：鋼琴、弦樂、長笛、結他、音樂盒（內置合成，離線可用）；循環、疊原聲對照、拍子
 - ✏️ 編輯：鋼琴捲簾拖拉、半音／八度升降、移前移後、長短、切開、加音、刪除、復原／重做、全段轉調
@@ -29,6 +30,7 @@ python tools/serve.py
 ```
 node tests/pitch.test.mjs    # 合成哼歌 → 轉譜準確度
 node tests/export.test.mjs   # ABC / 五線譜輸出
+node tests/metronome.test.mjs  # 節拍聲／震動漏入咪，略過後轉譜係咪仲準
 ```
 
 ## 檔案
@@ -42,3 +44,4 @@ node tests/export.test.mjs   # ABC / 五線譜輸出
 | `js/synth.js` | 合成樂器、播放器、WAV |
 | `js/export.js` | MIDI、ABC、AI 簡報、備份 |
 | `js/db.js` | IndexedDB |
+| `js/pwa.js` | 安裝 App 掣／橫額、service worker、新版提示 |

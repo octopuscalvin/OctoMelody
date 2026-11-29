@@ -288,8 +288,35 @@ export function keyName(key) {
 }
 
 // 一條龍：PCM → 音符（秒）
-export function transcribe(samples, sr) {
+// 節拍器（聲／震動）響嘅時間會漏入咪：將呢啲時間段嘅分析格當冇聽到，用前後嘅音補返
+// mask: [[開始秒, 結束秒], ...]
+export function repairMasked(frames, mask) {
+  if (!mask || !mask.length || !frames.length) return 0;
+  const n = frames.length;
+  const bad = new Uint8Array(n);
+  for (const [a, b] of mask) for (let i = 0; i < n; i++) if (frames[i].t >= a && frames[i].t <= b) bad[i] = 1;
+  let count = 0;
+  for (let i = 0; i < n; i++) {
+    if (!bad[i]) continue;
+    let j = i; while (j < n && bad[j]) j++;
+    const prev = i > 0 ? frames[i - 1] : null, next = j < n ? frames[j] : null;
+    const pv = prev && prev.f0 > 0, nv = next && next.f0 > 0;
+    for (let k = i; k < j; k++) {
+      const f = frames[k];
+      // 下一格有聲就當新音喺遮咗嗰度開始（人通常喺拍子上開聲）；否則延續上一粒音；兩邊都冇聲就當靜音
+      const src = nv ? next : pv ? prev : null;
+      if (src) { f.f0 = src.f0; f.midi = src.midi; f.ap = src.ap; f.rms = src.rms; }
+      else { f.f0 = 0; f.midi = NaN; f.ap = 1; f.rms = Math.min(f.rms, prev ? prev.rms : f.rms, next ? next.rms : f.rms); }
+      count++;
+    }
+    i = j;
+  }
+  return count;
+}
+
+export function transcribe(samples, sr, opts = {}) {
   const { frames, hop } = analyzeFrames(samples, sr);
+  repairMasked(frames, opts.mask);
   const raw = segmentNotes(frames, hop);
   const offset = tuningOffset(raw);
   const notes = finalizeNotes(raw, offset);
