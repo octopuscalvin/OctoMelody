@@ -4,6 +4,7 @@ import { Recorder, audioCtx, resample, normalize } from './recorder.js';
 import { transcribe, quantize, detectKey, keyName, keyFifths, noteName, estimateBpm } from './pitch.js';
 import { renderStaff } from './notation.js';
 import { initPWA, installApp, isStandalone } from './pwa.js';
+import { initMascot, setMascotPage } from './mascot.js';
 import { Player, INSTRUMENTS, scheduleClick, previewNote, renderNotes, encodeWav, decodeWav, pcmToBuffer } from './synth.js';
 import { PianoRoll } from './pianoroll.js';
 import { buildMidi, toABC, aiBrief, shareOrDownload, safeName, makeBackup, readBackup } from './export.js';
@@ -71,6 +72,7 @@ async function render() {
   window.scrollTo(0, 0);
   $('#backBtn').hidden = route.name === 'home';
   $('#recFab').hidden = route.name === 'clip';
+  setMascotPage(route.name);
   if (route.name === 'home') await renderHome();
   else if (route.name === 'song') await renderSong(route.id);
   else await renderClip(route.id);
@@ -749,6 +751,8 @@ async function deleteSong() {
   requestPersist();
   await render();
   initPWA({ toast });
+  initMascot();
+  setMascotPage(route.name);
 })();
 
 // 方便測試：window.__octo
