@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>OctoMelody 哼歌記譜</title>
+  <meta name="description" content="即刻錄低你哼嘅旋律，自動轉五線譜、MIDI，再用鋼琴或弦樂播返出嚟。">
+  <meta name="theme-color" content="#14121f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="OctoMelody">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Music&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <button class="icon-btn" id="backBtn" aria-label="返回" hidden>‹</button>
+    <h1 id="title">OctoMelody</h1>
+    <button class="icon-btn" id="menuBtn" aria-label="選單">⋯</button>
+  </header>
+
+  <main id="view"></main>
+
+  <button class="fab" id="recFab" aria-label="錄音"><span class="fab-dot"></span></button>
+
+  <!-- 錄音畫面 -->
+  <div class="overlay" id="recOverlay" hidden>
+    <div class="rec-panel">
+      <div class="rec-target" id="recTarget"></div>
+      <div class="rec-note" id="recNote">—</div>
+      <canvas class="rec-trace" id="recTrace"></canvas>
+      <div class="rec-level"><div id="recLevel"></div></div>
+      <div class="rec-time" id="recTime">0:00</div>
+      <div class="rec-status" id="recStatus">撳紅色掣開始哼</div>
+      <div class="rec-opts" id="recOpts">
+        <label class="chk"><input type="checkbox" id="optMetro"> 🥁 節拍器（建議戴耳機）</label>
+        <label class="bpm">速度 <input type="number" id="optBpm" min="40" max="220" step="1"> BPM</label>
+      </div>
+      <div class="rec-actions">
+        <button class="btn ghost" id="recCancel">取消</button>
+        <button class="rec-btn" id="recBtn" aria-label="開始／停止"><span></span></button>
+        <span class="spacer-btn"></span>
+      </div>
+      <p class="hint">貼士：用「嗒嗒嗒」或者「啦啦啦」哼，比閉口哼更準。</p>
+    </div>
+  </div>
+
+  <!-- 選單 -->
+  <div class="sheet" id="sheet" hidden>
+    <div class="sheet-panel" id="sheetPanel"></div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+  <input type="file" id="importFile" accept="application/json,.json" hidden>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

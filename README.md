@@ -1,0 +1,42 @@
+# OctoMelody 哼歌記譜
+
+即刻錄低突然諗到嘅旋律 → 自動轉五線譜／MIDI → 用鋼琴、弦樂等播返 → 微調 → 匯出俾 AI 作曲。
+
+純 HTML/JS PWA，唔使 build，可以加到電話主畫面當 App 用，離線都用得。資料存喺部機（IndexedDB）。
+
+## 功能（第 1 期）
+- 🎙 一撳即錄，即時顯示音名同音高曲線；可開節拍器（預備 4 拍，節奏會準好多）
+- 🎼 自動轉譜：YIN 音高偵測、自動修正走音偏差、分音符、量化、估調性、自動揀高／低音譜號
+- 🎹 回放：鋼琴、弦樂、長笛、結他、音樂盒（內置合成，離線可用）；循環、疊原聲對照、拍子
+- ✏️ 編輯：鋼琴捲簾拖拉、半音／八度升降、移前移後、長短、切開、加音、刪除、復原／重做、全段轉調
+- 📁 管理：未分類收集箱 → 歌曲 → 旋律片段，可以搬、排序、寫備註
+- 📤 匯出：MIDI（單段／成首）、樂器版 WAV、原聲 WAV、ABC 樂譜、AI 創作簡報（複製去 ChatGPT／Claude 等）
+- 💾 全部備份／還原（.json）
+
+## 本機測試
+```
+python tools/serve.py
+```
+開 http://localhost:5517 。麥克風要 https 或 localhost 先用到。
+
+## 放上網（同 OctoMedGatcha 一樣用 GitHub Pages）
+將成個資料夾 push 上 GitHub repo，開 Pages 就得。所有路徑都係相對路徑，放喺子路徑都冇問題。
+更新程式後記得改 `sw.js` 入面 `CACHE_NAME` 版本號。
+
+## 測試
+```
+node tests/pitch.test.mjs    # 合成哼歌 → 轉譜準確度
+node tests/export.test.mjs   # ABC / 五線譜輸出
+```
+
+## 檔案
+| 檔案 | 作用 |
+|---|---|
+| `js/app.js` | 介面、路由、錄音流程、編輯畫面 |
+| `js/pitch.js` | 音高偵測、分音符、量化、估調（純函數） |
+| `js/recorder.js` / `recorder-worklet.js` | 麥克風 PCM 錄音 |
+| `js/notation.js` | 五線譜 SVG |
+| `js/pianoroll.js` | 鋼琴捲簾編輯器 |
+| `js/synth.js` | 合成樂器、播放器、WAV |
+| `js/export.js` | MIDI、ABC、AI 簡報、備份 |
+| `js/db.js` | IndexedDB |
